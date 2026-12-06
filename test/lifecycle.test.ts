@@ -1,5 +1,6 @@
 import assert from 'assert';
 import * as vscode from 'vscode';
+import { matchSimplePattern } from '../src/core/fs';
 import { isWorkflowUri, WorkflowScanner } from '../src/lifecycle/scanner';
 import { DiagnosticState } from '../src/lifecycle/state';
 import { activate, deactivate } from '../src/extension';
@@ -26,6 +27,12 @@ describe('Lifecycle & Workspace Scanner', () => {
       isWorkflowUri(vscode.Uri.parse('file:///repo/workflows/ci.yml')),
       false
     );
+  });
+
+  it('matches both top-level and nested workflow paths in matchSimplePattern', () => {
+    assert.strictEqual(matchSimplePattern('.github/workflows/ci.yml', '.github/workflows/**/*.yml'), true);
+    assert.strictEqual(matchSimplePattern('.github/workflows/sub/nested.yml', '.github/workflows/**/*.yml'), true);
+    assert.strictEqual(matchSimplePattern('.github/workflows-alt/ci.yml', '.github/workflows/**/*.yml'), false);
   });
 
   it('handles empty / missing workspace folders gracefully', async () => {
