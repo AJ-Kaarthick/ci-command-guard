@@ -2,7 +2,12 @@
  * Core type definitions for CI Command Guard.
  */
 
-export type ReferenceType = 'package-script' | 'working-directory' | 'local-file';
+export type ReferenceType =
+  | 'package-script'
+  | 'working-directory'
+  | 'local-file'
+  | 'local-action'
+  | 'reusable-workflow';
 
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';
 
@@ -35,6 +40,7 @@ export interface ExtractedReference {
   rawText: string;
   range: SourceRange;
   target: string;
+  usesPrefix?: './' | '$/';
   executable?: string;
   commandLine?: string;
   isDynamic: boolean;

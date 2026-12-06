@@ -157,7 +157,11 @@ export const workspace = {
   }),
   onDidChangeTextDocument: (listener: (e: any) => any) => ({ dispose: () => {} }),
   onDidOpenTextDocument: (listener: (e: any) => any) => ({ dispose: () => {} }),
+  onDidSaveTextDocument: (listener: (e: any) => any) => ({ dispose: () => {} }),
   onDidCloseTextDocument: (listener: (e: any) => any) => ({ dispose: () => {} }),
+  onDidCreateFiles: (listener: (e: any) => any) => ({ dispose: () => {} }),
+  onDidDeleteFiles: (listener: (e: any) => any) => ({ dispose: () => {} }),
+  onDidRenameFiles: (listener: (e: any) => any) => ({ dispose: () => {} }),
   createFileSystemWatcher: (pattern: string): FileSystemWatcher => ({
     onDidCreate: () => ({ dispose: () => {} }),
     onDidChange: () => ({ dispose: () => {} }),

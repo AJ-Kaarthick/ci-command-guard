@@ -48,6 +48,14 @@ export function parseWorkflowYaml(yamlContent: string, fileUri: string): Workflo
     if ((rawSlice.startsWith('"') && rawSlice.endsWith('"')) || (rawSlice.startsWith("'") && rawSlice.endsWith("'"))) {
       startOffset += 1;
       endOffset -= 1;
+
+      const innerSlice = yamlContent.slice(startOffset, endOffset);
+      const leadWs = innerSlice.length - innerSlice.trimStart().length;
+      const trailWs = innerSlice.length - innerSlice.trimEnd().length;
+      if (leadWs + trailWs < innerSlice.length) {
+        startOffset += leadWs;
+        endOffset -= trailWs;
+      }
     }
 
     const startPos = lineCounter.linePos(startOffset);
@@ -60,6 +68,58 @@ export function parseWorkflowYaml(yamlContent: string, fileUri: string): Workflo
       endCol: endPos.col - 1,
       offsetStart: startOffset,
       offsetEnd: endOffset
+    };
+  }
+
+  function extractLocalUsesReference(
+    usesNode: unknown,
+    type: 'local-action' | 'reusable-workflow',
+    jobId: string,
+    stepIndex?: number,
+    stepName?: string
+  ): ExtractedReference | null {
+    if (!YAML.isScalar(usesNode) || typeof usesNode.value !== 'string' || !usesNode.range) {
+      return null;
+    }
+
+    const trimmed = usesNode.value.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    // Ignore GitHub Actions expressions and Docker image references
+    if (trimmed.includes('${{') || trimmed.startsWith('docker://')) {
+      return null;
+    }
+
+    // Only treat explicit local prefix paths or upward traversal attempts as local references
+    const isWorkspaceRel = trimmed.startsWith('./');
+    const isRepoRootRel = trimmed.startsWith('$/');
+    const isTraversalAttempt = trimmed.startsWith('../');
+
+    if (!isWorkspaceRel && !isRepoRootRel && !isTraversalAttempt) {
+      return null;
+    }
+
+    // Ignore runtime shell-variable style tokens in local paths (e.g. ./$DIR or $/$DIR)
+    if (trimmed.slice(2).includes('$')) {
+      return null;
+    }
+
+    const range = getRangeForNode(usesNode);
+    const rawText = yamlContent.slice(range.offsetStart, range.offsetEnd);
+
+    return {
+      type,
+      rawText,
+      range,
+      target: trimmed,
+      usesPrefix: isWorkspaceRel ? './' : isRepoRootRel ? '$/' : undefined,
+      isDynamic: false,
+      effectiveWorkingDir: '.',
+      jobId,
+      stepIndex,
+      stepName
     };
   }
 
@@ -134,6 +194,15 @@ export function parseWorkflowYaml(yamlContent: string, fileUri: string): Workflo
       }
     }
 
+    // Check job-level reusable workflow uses: (jobs.<job_id>.uses)
+    const jobUsesNode = jobVal.get('uses', true);
+    if (jobUsesNode !== undefined) {
+      const jobUsesRef = extractLocalUsesReference(jobUsesNode, 'reusable-workflow', jobId);
+      if (jobUsesRef) {
+        references.push(jobUsesRef);
+      }
+    }
+
     // Inspect job steps
     const stepsNode = jobVal.get('steps', true);
     if (!YAML.isSeq(stepsNode)) continue;
@@ -144,6 +213,15 @@ export function parseWorkflowYaml(yamlContent: string, fileUri: string): Workflo
 
       const nameNode = stepItem.get('name', true);
       const stepName = YAML.isScalar(nameNode) && typeof nameNode.value === 'string' ? nameNode.value : undefined;
+
+      // Check step-level local action uses: (jobs.<job_id>.steps[*].uses)
+      const stepUsesNode = stepItem.get('uses', true);
+      if (stepUsesNode !== undefined) {
+        const stepUsesRef = extractLocalUsesReference(stepUsesNode, 'local-action', jobId, stepIdx, stepName);
+        if (stepUsesRef) {
+          references.push(stepUsesRef);
+        }
+      }
 
       let effectiveWorkingDir = jobWorkingDir;
 

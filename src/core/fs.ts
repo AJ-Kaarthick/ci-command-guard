@@ -88,7 +88,18 @@ export class NodeFileSystem implements IFileSystem {
       }
     }
 
-    await walk(root);
+    // Fast path: avoid crawling unrelated workspace directories when pattern targets .github/workflows/
+    let startDir = root;
+    if (normalizePath(pattern).startsWith('.github/workflows/')) {
+      const workflowsDir = path.join(root, '.github', 'workflows');
+      if (await this.dirExists(workflowsDir)) {
+        startDir = workflowsDir;
+      } else {
+        return [];
+      }
+    }
+
+    await walk(startDir);
     return results;
   }
 }
