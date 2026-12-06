@@ -74,6 +74,9 @@
     "build:dev": "esbuild ./src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
     "typecheck": "tsc --noEmit",
     "test": "mocha -r ts-node/register -r ./test/setup.ts 'test/**/*.test.ts' --timeout 10000",
+    "smoke:bundle": "node scripts/smoke-test.js --bundle",
+    "smoke:vsix": "node scripts/smoke-test.js --vsix",
+    "verify": "npm run typecheck && npm test && npm run build && npm run smoke:bundle && npm run package && npm run smoke:vsix",
     "package": "vsce package --no-dependencies"
   },
   "dependencies": {
