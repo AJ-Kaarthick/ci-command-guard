@@ -1,0 +1,7 @@
+name: Build App
+description: Composite fixture action with action.yml
+runs:
+  using: composite
+  steps:
+    - run: echo "Running local Build-App action"
+      shell: bash

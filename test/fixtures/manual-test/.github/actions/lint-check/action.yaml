@@ -1,0 +1,7 @@
+name: Lint Check
+description: Composite fixture action with action.yaml
+runs:
+  using: composite
+  steps:
+    - run: echo "Running local lint-check action"
+      shell: bash

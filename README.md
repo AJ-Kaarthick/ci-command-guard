@@ -4,9 +4,9 @@
   <img src="media/icon.png" alt="CI Command Guard Icon" width="128" height="128" />
 </p>
 
-**Catch broken GitHub Actions command and path references before CI runs.**
+**Catch broken GitHub Actions command, path, local action, and reusable workflow references before CI runs.**
 
-A lightweight, deterministic developer tool for Visual Studio Code that statically validates script invocations, package scripts, working directories, and local file references in `.github/workflows/**/*.{yml,yaml}` files against your repository.
+A lightweight, deterministic developer tool for Visual Studio Code that statically validates package scripts, working directories, local file invocations in `run:` steps, and local `uses:` action/workflow references in `.github/workflows/**/*.{yml,yaml}` files against your repository.
 
 ---
 
@@ -67,16 +67,58 @@ Validates static local file invocations in `run:` steps:
 - **Context Resolution**: Resolves paths relative to the step's effective working directory.
 - **Case Correction**: Flags case-only mismatches and offers safe corrections.
 
-### 4. Intentional Exclusions & Conservative Analysis
+### 4. Local Action and Reusable Workflow `uses:` References
+Checks statically identifiable local references in both `jobs.<job_id>.steps[*].uses` and `jobs.<job_id>.uses` using `./` and `$/` syntax. See [Local GitHub Actions Reference Validation](#local-github-actions-reference-validation) below for full path-resolution semantics and restrictions.
+
+### 5. Intentional Exclusions & Conservative Analysis
 To preserve developer trust and maintain conservative, high-precision detection, CI Command Guard explicitly ignores:
-- Remote action references in `uses:` (e.g., `actions/checkout@v4`).
-- GitHub Actions expressions (e.g., `${{ matrix.script }}` or `${{ env.PATH }}`).
+- Remote action and reusable workflow references in `uses:` (e.g., `actions/checkout@v6`, `octo-org/example/.github/workflows/build.yml@main`).
+- Docker image references (`docker://alpine:3.8`).
+- GitHub Actions expressions (e.g., `${{ matrix.script }}`, `${{ matrix.action }}`, `${{ env.PATH }}`).
 - Shell environment variables (e.g., `$CUSTOM_SCRIPT`, `${SCRIPT_NAME}`).
 - Shell command substitutions (e.g., `$(find ...)` or backticks).
 - Inline script evaluations (e.g., `node -e "..."` or `bash -c "..."`).
 - Comments (full-line `# ...` and trailing `# ...`).
 - Quoted string arguments inside `echo "..."` commands.
 - Chained commands following dynamic directory changes (`cd <dir>`).
+- Unrelated YAML keys named `uses` outside `jobs.<job_id>.uses` and `jobs.<job_id>.steps[*].uses`.
+
+---
+
+## Local GitHub Actions Reference Validation
+
+CI Command Guard inspects local `uses:` declarations at the two official GitHub Actions schema locations without treating arbitrary `uses` fields or `run:` command strings as action references.
+
+### Step-Level Local Actions (`jobs.<job_id>.steps[*].uses`)
+- Recognizes local action directory references prefixed with `./` or `$/` (e.g., `uses: ./.github/actions/build-app` or `uses: $/.github/actions/build-app`).
+- Verifies that the target directory exists, does not escape repository boundaries via `../`, and contains either `action.yml` or `action.yaml`.
+- Flags directories missing metadata and metadata files with incorrect casing (e.g., `Action.yml`) without fabricating speculative YAML fixes.
+- Keeps missing action metadata separate from ordinary directory-casing errors.
+
+### Job-Level Reusable Workflows (`jobs.<job_id>.uses`)
+- Recognizes local reusable workflow calls prefixed with `./` or `$/` (e.g., `uses: ./.github/workflows/reusable-build.yml` or `uses: $/.github/workflows/reusable-build.yml`).
+- Validates `.yml` and `.yaml` file existence and exact directory/filename casing.
+- Enforces GitHub Actions' restriction that reusable workflow files must reside **directly** inside `.github/workflows/`; nested subdirectories under `.github/workflows/` are rejected with an actionable diagnostic.
+
+### `./` vs `$/` Path Resolution Semantics
+The two local path prefixes have distinct runtime semantics in GitHub Actions and are not interchangeable:
+- **`./path/to/target`**: Resolves relative to `github.workspace` (the default runner workspace / working tree after checkout) rather than the workflow YAML file's directory. At runtime, workflows using `./` require the repository to be checked out beforehand (e.g., via `actions/checkout`).
+- **`$/path/to/target`**: Resolves directly from the same repository's root at the running commit without requiring a prior checkout step.
+
+For local workspace analysis, CI Command Guard resolves both `./` and `$/` against the applicable workspace or repository root (respecting multi-root workspaces and nested `.git` repository boundaries).
+
+### Safe Casing Correction Examples
+When a unique case-insensitive match exists on disk (and metadata is valid for actions), CI Command Guard offers an exact Quick Fix while preserving quotes, indentation, and trailing comments:
+- Action directory casing mismatch: `uses: $/.github/actions/build-app` → `uses: $/.github/actions/Build-App`
+- Reusable workflow casing mismatch: `uses: ./.github/workflows/deploy.yml` → `uses: ./.github/workflows/Deploy.yml`
+- Multi-segment casing mismatch (e.g., `.GitHub/Workflows/...` → `.github/workflows/...`)
+
+When multiple case-matching candidates exist on disk or a target is genuinely missing, no automatic fix is offered.
+
+### Ignored `uses:` Forms & Static-Analysis Limitations
+- **Ignored**: Remote references (`actions/checkout@v6`, `owner/repository/action@v1`, `octo-org/example/.github/workflows/build.yml@main`), Docker references (`docker://alpine:3.8`), expressions (`${{ matrix.action }}`, `${{ inputs.workflow }}`), and shell-variable tokens.
+- **Custom checkout paths**: Static local analysis inspects the workspace/repository layout on disk and cannot infer arbitrary custom `actions/checkout` `path:` locations or dynamic runtime runner layouts.
+- **GitHub Enterprise Server compatibility**: GitHub's `$/` repository-root syntax is not available on GitHub Enterprise Server; use `./` workflows there and test against your target GitHub environment.
 
 ---
 
@@ -151,10 +193,16 @@ npm run typecheck
 npm run build
 ```
 
-### Automated Tests
-Run the comprehensive test suite (52 automated tests covering parser, shell tokenizer, analyzer, typo similarity, diagnostics, bulk engine, lifecycle, and stale-fix regression protection):
+### Automated Tests & Production Smoke Verification
+Run the comprehensive test suite (77 automated unit and integration tests covering YAML AST parsing, shell tokenization, package scripts, working directories, local files, local GitHub Actions `uses:` references, typo similarity, diagnostics, bulk engine, lifecycle watchers, and stale-fix regression protection):
 ```bash
 npm test
+```
+
+Verify the standalone minified production bundle (`dist/extension.js`) and extracted `.vsix` package activate and run in an isolated Node process:
+```bash
+npm run smoke:bundle
+npm run smoke:vsix
 ```
 
 ### Packaging

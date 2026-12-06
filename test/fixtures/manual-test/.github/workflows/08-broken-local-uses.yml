@@ -1,0 +1,25 @@
+name: Broken Local Actions & Reusable Workflows
+on: [push]
+
+jobs:
+  missing_reusable:
+    uses: ./.github/workflows/missing-reusable.yml
+
+  case_mismatch_reusable:
+    uses: ./.github/workflows/reusable-Build.yml
+
+  unsupported_nested_reusable:
+    uses: ./.github/workflows/nested/sub-workflow.yml
+
+  action_checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Case mismatch directory (safe fix -> $/.github/actions/Build-App)
+        uses: $/.github/actions/build-app
+      - name: Missing local action directory (no auto-fix)
+        uses: ./.github/actions/missing-action
+      - name: Existing directory missing action.yml / action.yaml (no auto-fix)
+        uses: ./.github/actions/no-metadata
+      - name: Legacy broken script (safe fix -> build)
+        run: npm run buid

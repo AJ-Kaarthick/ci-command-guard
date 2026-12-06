@@ -1,0 +1,9 @@
+name: Unsupported Nested Reusable Workflow
+on:
+  workflow_call:
+
+jobs:
+  nested:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Nested reusable workflow target"

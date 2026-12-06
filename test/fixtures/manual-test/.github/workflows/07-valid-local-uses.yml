@@ -1,0 +1,26 @@
+name: Valid Local Actions & Reusable Workflows
+on: [push]
+
+jobs:
+  call_local_workflow:
+    uses: ./.github/workflows/reusable-build.yml
+
+  call_repo_root_workflow:
+    uses: $/.github/workflows/reusable-build.yml
+
+  call_remote_workflow_ignored:
+    uses: octo-org/example/.github/workflows/build.yml@main
+
+  local_actions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remote action (must be ignored)
+        uses: actions/checkout@v4
+      - name: Valid ./ local action (action.yml)
+        uses: ./.github/actions/Build-App
+      - name: Valid $/ local action (action.yaml)
+        uses: $/.github/actions/lint-check
+      - name: Dynamic action reference (must be ignored)
+        uses: ${{ matrix.action }}
+      - name: Legacy valid run script check
+        run: npm run build
