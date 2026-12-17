@@ -105,7 +105,7 @@ The two local path prefixes have distinct runtime semantics in GitHub Actions an
 - **`./path/to/target`**: Resolves relative to `github.workspace` (the default runner workspace / working tree after checkout) rather than the workflow YAML file's directory. At runtime, workflows using `./` require the repository to be checked out beforehand (e.g., via `actions/checkout`).
 - **`$/path/to/target`**: Resolves directly from the same repository's root at the running commit without requiring a prior checkout step.
 
-For local workspace analysis, CI Command Guard resolves both `./` and `$/` against the applicable workspace or repository root (respecting multi-root workspaces and nested `.git` repository boundaries).
+For local workspace analysis, CI Command Guard resolves both `./` and `$/` against the applicable workspace or repository root (supporting multi-root workspaces). Workspace-wide scans (`scanWorkspace`) inspect `<workspaceRoot>/.github/workflows/` in each workspace folder; workflows inside nested `.git` subdirectories are not auto-discovered during workspace scans and are only analyzed (with nested `.git` boundary resolution) when opened directly in the editor.
 
 ### Safe Casing Correction Examples
 When a unique case-insensitive match exists on disk (and metadata is valid for actions), CI Command Guard offers an exact Quick Fix while preserving quotes, indentation, and trailing comments:
@@ -119,6 +119,14 @@ When multiple case-matching candidates exist on disk or a target is genuinely mi
 - **Ignored**: Remote references (`actions/checkout@v6`, `owner/repository/action@v1`, `octo-org/example/.github/workflows/build.yml@main`), Docker references (`docker://alpine:3.8`), expressions (`${{ matrix.action }}`, `${{ inputs.workflow }}`), and shell-variable tokens.
 - **Custom checkout paths**: Static local analysis inspects the workspace/repository layout on disk and cannot infer arbitrary custom `actions/checkout` `path:` locations or dynamic runtime runner layouts.
 - **GitHub Enterprise Server compatibility**: GitHub's `$/` repository-root syntax is not available on GitHub Enterprise Server; use `./` workflows there and test against your target GitHub environment.
+
+---
+
+## Known Limitations
+
+- **Workspace scanning scope**: `scanWorkspace` only scans `<workspaceRoot>/.github/workflows/` per workspace folder. Workflows inside nested `.git` subdirectories are only analyzed when opened manually.
+- **Shell parser scope (`run:` steps)**: Shell commands are tokenized line-by-line across `&&`, `||`, and `;` segments. Leading `ENV=val` assignments, `|` pipelines, and `\` line continuations are not parsed, and `bun test` is checked against `package.json` `scripts` (which flags projects relying on Bun's built-in test runner without a `"test"` script).
+- **Activation scope**: In addition to `.github/workflows/**` and `github-actions-workflow`, `package.json` includes `onLanguage:yaml`, so opening any YAML file activates the extension (diagnostics still only run on `.github/workflows/` files).
 
 ---
 
@@ -165,7 +173,7 @@ Access via the VS Code Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 | Command | Title | Description |
 |---|---|---|
 | `ci-command-guard.scanCurrentFile` | **CI Command Guard: Scan Current File** | Scans the active GitHub Actions workflow and reports status. |
-| `ci-command-guard.scanWorkspace` | **CI Command Guard: Scan Workspace** | Scans all workflows across all workspace folders. |
+| `ci-command-guard.scanWorkspace` | **CI Command Guard: Scan Workspace** | Scans all workflows under `<workspaceRoot>/.github/workflows/` across all workspace folders. |
 | `ci-command-guard.fixAllInFile` | **CI Command Guard: Fix All Safe Issues in Current Workflow** | Opens review modal for all safe fixes in the current workflow. |
 | `ci-command-guard.fixAllInWorkspace` | **CI Command Guard: Fix All Safe Issues in Workspace** | Opens review modal for all safe fixes across the workspace. |
 
